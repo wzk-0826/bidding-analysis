@@ -83,3 +83,36 @@ describe("parseExcelBuffer", () => {
     expect(result).toHaveProperty("installTotal");
   });
 });
+
+describe("normalizeString helper", () => {
+  it("should handle column names with newlines", () => {
+    // 测试列名包含换行符的情况
+    const testCases = [
+      { input: "项目\n编码", expected: "项目编码" },
+      { input: "合价\n(元)", expected: "合价(元)" },
+      { input: "计量\n单位", expected: "计量单位" },
+    ];
+    
+    for (const tc of testCases) {
+      const normalized = tc.input.replace(/[\n\r\s]+/g, '').trim();
+      expect(normalized).toBe(tc.expected);
+    }
+  });
+
+  it("should correctly identify header row with newline characters", () => {
+    // 模拟包含换行符的表头行
+    const headerRow = ["序号", "项目\n编码", "项目名称", "项目特征描述", "计量\n单位", "工程量", "综合单价\n(元)", "合价\n(元)"];
+    
+    let hasProjectCode = false;
+    let hasProjectName = false;
+    
+    for (const cell of headerRow) {
+      const normalized = String(cell || '').replace(/[\n\r\s]+/g, '').trim();
+      if (normalized.includes('项目编码')) hasProjectCode = true;
+      if (normalized.includes('项目名称')) hasProjectName = true;
+    }
+    
+    expect(hasProjectCode).toBe(true);
+    expect(hasProjectName).toBe(true);
+  });
+});

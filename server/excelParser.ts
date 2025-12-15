@@ -14,6 +14,8 @@ export const SHEET_MAPPING: Record<string, { name: string; category: 'civil' | '
   "1_10": { name: "2#厂房安装工程", category: "install" },
   "1_11": { name: "3#配套用房安装工程", category: "install" },
   "1_12": { name: "4#开闭所安装工程", category: "install" },
+  // 添加4#开闭所土建
+  "1_13": { name: "4#开闭所土建", category: "civil" },
 };
 
 // 工作表类型
@@ -76,6 +78,12 @@ function parseNumber(value: any): number {
   return isNaN(num) ? 0 : num;
 }
 
+// 规范化字符串，移除换行符、空格等
+function normalizeString(value: any): string {
+  if (value === null || value === undefined) return '';
+  return String(value).replace(/[\n\r\s]+/g, '').trim();
+}
+
 // 检查是否是单元工程名称（大写字母开头，编码为空）
 function isUnitWorkName(name: string, code: any): boolean {
   if (!name || name.length === 0) return false;
@@ -87,11 +95,12 @@ function isUnitWorkName(name: string, code: any): boolean {
   return isUpperLetter && codeEmpty;
 }
 
-// 检查是否是计价对象（编码以数字开头）
+// 检查是否是计价对象（编码以数字开头或特定格式）
 function isPricingItem(code: any): boolean {
   if (code === null || code === undefined) return false;
   const codeStr = String(code).trim();
-  return /^\d/.test(codeStr) || /^[A-Z]\d/.test(codeStr) || /^\d{2}[A-Z]/.test(codeStr);
+  // 支持多种编码格式：纯数字开头、字母+数字、数字+字母等
+  return /^\d/.test(codeStr) || /^[A-Z]\d/.test(codeStr) || /^[a-z]\d/i.test(codeStr) || /^H\d/.test(codeStr);
 }
 
 // 获取工作表代码
@@ -108,36 +117,87 @@ function getSheetType(sheetName: string): SheetType {
   return 'division';
 }
 
-// 查找表头行
+// 查找表头行 - 修复版本，支持换行符
 function findHeaderRow(data: any[][]): number {
-  for (let i = 0; i < Math.min(15, data.length); i++) {
+  for (let i = 0; i < Math.min(20, data.length); i++) {
     const row = data[i];
     if (!row) continue;
     
-    const rowStr = row.map(c => String(c || '')).join(' ');
-    if (rowStr.includes('项目编码') && rowStr.includes('项目名称')) {
+    // 将整行内容规范化后检查
+    let hasProjectCode = false;
+    let hasProjectName = false;
+    
+    for (const cell of row) {
+      const normalized = normalizeString(cell);
+      if (normalized.includes('项目编码') || normalized === '项目编码') {
+        hasProjectCode = true;
+      }
+      if (normalized.includes('项目名称') || normalized === '项目名称') {
+        hasProjectName = true;
+      }
+    }
+    
+    if (hasProjectCode && hasProjectName) {
       return i;
     }
   }
   return -1;
 }
 
-// 查找列索引
-function findColumnIndexes(headerRow: any[]): { codeCol: number; nameCol: number; unitCol: number; quantityCol: number; unitPriceCol: number; totalCol: number; laborCol: number; machineCol: number; mgmtCol: number } {
+// 查找列索引 - 修复版本，支持换行符
+function findColumnIndexes(headerRow: any[]): { 
+  codeCol: number; 
+  nameCol: number; 
+  unitCol: number; 
+  quantityCol: number; 
+  unitPriceCol: number; 
+  totalCol: number; 
+  laborCol: number; 
+  machineCol: number; 
+  mgmtCol: number 
+} {
   let codeCol = -1, nameCol = -1, unitCol = -1, quantityCol = -1;
   let unitPriceCol = -1, totalCol = -1, laborCol = -1, machineCol = -1, mgmtCol = -1;
   
   for (let j = 0; j < headerRow.length; j++) {
-    const cell = String(headerRow[j] || '').replace(/\s+/g, '');
-    if (cell.includes('项目编码')) codeCol = j;
-    else if (cell.includes('项目名称')) nameCol = j;
-    else if (cell.includes('计量单位') || cell === '单位') unitCol = j;
-    else if (cell.includes('工程量')) quantityCol = j;
-    else if (cell.includes('综合单价')) unitPriceCol = j;
-    else if (cell.includes('合价')) totalCol = j;
-    else if (cell.includes('人工费')) laborCol = j;
-    else if (cell.includes('机械费')) machineCol = j;
-    else if (cell.includes('管理费')) mgmtCol = j;
+    const cell = normalizeString(headerRow[j]);
+    
+    // 项目编码 - 可能包含换行符
+    if (cell.includes('项目编码') || cell === '项目编码') {
+      codeCol = j;
+    }
+    // 项目名称
+    else if (cell.includes('项目名称') && !cell.includes('特征') && !cell.includes('描述')) {
+      nameCol = j;
+    }
+    // 计量单位
+    else if (cell.includes('计量单位') || cell === '计量单位' || cell === '单位') {
+      unitCol = j;
+    }
+    // 工程量
+    else if (cell.includes('工程量') || cell === '工程量') {
+      quantityCol = j;
+    }
+    // 综合单价
+    else if (cell.includes('综合单价')) {
+      unitPriceCol = j;
+    }
+    // 合价 - 可能包含(元)
+    else if (cell.includes('合价') && !cell.includes('人工') && !cell.includes('机械') && !cell.includes('管理')) {
+      totalCol = j;
+    }
+    // 人工费
+    else if (cell.includes('人工费')) {
+      laborCol = j;
+    }
+    // 机械费
+    else if (cell.includes('机械费')) {
+      machineCol = j;
+    }
+    // 管理费
+    else if (cell.includes('管理费')) {
+      mgmtCol = j;
+    }
   }
   
   return { codeCol, nameCol, unitCol, quantityCol, unitPriceCol, totalCol, laborCol, machineCol, mgmtCol };
@@ -147,6 +207,7 @@ function findColumnIndexes(headerRow: any[]): { codeCol: number; nameCol: number
 function parseSheet(sheetName: string, data: any[][], errors: ValidationError[]): ParsedUnitProject | null {
   const sheetCode = getSheetCode(sheetName);
   if (!sheetCode || !SHEET_MAPPING[sheetCode]) {
+    // 不是目标工作表，跳过
     return null;
   }
   
@@ -166,6 +227,20 @@ function parseSheet(sheetName: string, data: any[][], errors: ValidationError[])
   
   // 查找列索引
   const cols = findColumnIndexes(data[headerRowIndex]);
+  
+  // 如果在表头行没找到所有列，尝试检查下一行（可能是多行表头）
+  if (cols.laborCol === -1 || cols.machineCol === -1 || cols.mgmtCol === -1) {
+    const nextRow = data[headerRowIndex + 1];
+    if (nextRow) {
+      for (let j = 0; j < nextRow.length; j++) {
+        const cell = normalizeString(nextRow[j]);
+        if (cell.includes('人工费') && cols.laborCol === -1) cols.laborCol = j;
+        else if (cell.includes('机械费') && cols.machineCol === -1) cols.machineCol = j;
+        else if (cell.includes('管理费') && cols.mgmtCol === -1) cols.mgmtCol = j;
+      }
+    }
+  }
+  
   if (cols.codeCol === -1 || cols.nameCol === -1) {
     errors.push({
       sheetName,
@@ -175,11 +250,22 @@ function parseSheet(sheetName: string, data: any[][], errors: ValidationError[])
     return null;
   }
   
+  // 确定数据起始行（跳过多行表头）
+  let dataStartRow = headerRowIndex + 1;
+  // 检查下一行是否还是表头（如"人工费"、"机械费"等子表头）
+  const nextRow = data[headerRowIndex + 1];
+  if (nextRow) {
+    const nextRowStr = nextRow.map(c => normalizeString(c)).join('');
+    if (nextRowStr.includes('人工费') || nextRowStr.includes('机械费') || nextRowStr.includes('管理费')) {
+      dataStartRow = headerRowIndex + 2;
+    }
+  }
+  
   // 解析数据行
   const unitWorks: ParsedUnitWork[] = [];
   let currentUnitWork: ParsedUnitWork | null = null;
   
-  for (let i = headerRowIndex + 1; i < data.length; i++) {
+  for (let i = dataStartRow; i < data.length; i++) {
     const row = data[i];
     if (!row) continue;
     
@@ -189,8 +275,8 @@ function parseSheet(sheetName: string, data: any[][], errors: ValidationError[])
     
     if (!name) continue;
     
-    // 跳过表头重复行和合计行
-    if (name.includes('项目名称') || name === '合计' || name.includes('[请输入')) continue;
+    // 跳过表头重复行、合计行和提示行
+    if (name.includes('项目名称') || name === '合计' || name.includes('[请输入') || name.includes('请输入')) continue;
     
     // 检查是否是单元工程名称
     if (isUnitWorkName(name, code)) {
@@ -233,6 +319,29 @@ function parseSheet(sheetName: string, data: any[][], errors: ValidationError[])
           fieldValue: String(totalPrice),
         });
       }
+    } else if (isPricingItem(code) && !currentUnitWork) {
+      // 没有单元工程名称的计价对象，创建一个默认的
+      currentUnitWork = {
+        name: '未分类项目',
+        originalTotal: 0,
+        calculatedTotal: 0,
+        items: [],
+      };
+      
+      const item: ParsedPricingItem = {
+        projectCode: String(code).trim(),
+        projectName: name,
+        unit: String(row[cols.unitCol] || '').trim(),
+        quantity: String(row[cols.quantityCol] || '').trim(),
+        unitPrice: parseNumber(row[cols.unitPriceCol]),
+        totalPrice,
+        laborCost: parseNumber(row[cols.laborCol]),
+        machineCost: parseNumber(row[cols.machineCol]),
+        managementCost: parseNumber(row[cols.mgmtCol]),
+      };
+      
+      currentUnitWork.items.push(item);
+      currentUnitWork.calculatedTotal += totalPrice;
     }
   }
   
