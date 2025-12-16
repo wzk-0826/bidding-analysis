@@ -84,15 +84,24 @@ function normalizeString(value: any): string {
   return String(value).replace(/[\n\r\s]+/g, '').trim();
 }
 
-// 检查是否是单元工程名称（大写字母开头，编码为空）
+// 检查是否是单元工程名称
+// 新规则：项目编码为空的项目名称都作为单元工程名称（不限于大写字母开头）
 function isUnitWorkName(name: string, code: any): boolean {
   if (!name || name.length === 0) return false;
   
-  const firstChar = name.charAt(0);
-  const isUpperLetter = /^[A-Z]/.test(firstChar);
   const codeEmpty = code === null || code === undefined || String(code).trim() === '';
   
-  return isUpperLetter && codeEmpty;
+  // 项目编码为空即为单元工程名称
+  return codeEmpty;
+}
+
+// 规范化单元工程名称，处理特殊名称替换
+function normalizeUnitWorkName(name: string): string {
+  // 将"[请输入分部名称,电子评标勿删]"替换为"脚手架费用"
+  if (name.includes('[请输入分部名称') || name.includes('请输入分部名称')) {
+    return '脚手架费用';
+  }
+  return name;
 }
 
 // 检查是否是计价对象（编码以数字开头或特定格式）
@@ -275,18 +284,21 @@ function parseSheet(sheetName: string, data: any[][], errors: ValidationError[])
     
     if (!name) continue;
     
-    // 跳过表头重复行、合计行和提示行
-    if (name.includes('项目名称') || name === '合计' || name.includes('[请输入') || name.includes('请输入')) continue;
+    // 跳过表头重复行和合计行
+    if (name.includes('项目名称') || name === '合计') continue;
     
-    // 检查是否是单元工程名称
+    // 检查是否是单元工程名称（项目编码为空）
     if (isUnitWorkName(name, code)) {
       // 保存上一个单元工程
       if (currentUnitWork) {
         unitWorks.push(currentUnitWork);
       }
       
+      // 规范化单元工程名称（处理特殊名称替换）
+      const normalizedName = normalizeUnitWorkName(name);
+      
       currentUnitWork = {
-        name,
+        name: normalizedName,
         originalTotal: totalPrice,
         calculatedTotal: 0,
         items: [],

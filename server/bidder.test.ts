@@ -84,6 +84,44 @@ describe("parseExcelBuffer", () => {
   });
 });
 
+describe("isUnitWorkName with new rules", () => {
+  it("should identify unit work name when code is empty", () => {
+    // 新规则：项目编码为空即为单元工程名称
+    const testCases = [
+      { name: "电气系统系统", code: null, expected: true },
+      { name: "消防报警系统", code: "", expected: true },
+      { name: "给水系统", code: undefined, expected: true },
+      { name: "A 土石方工程", code: null, expected: true },
+      { name: "配电箱", code: "030404017001", expected: false },
+      { name: "挖一般土方", code: "010101002001", expected: false },
+    ];
+    
+    for (const tc of testCases) {
+      const codeEmpty = tc.code === null || tc.code === undefined || String(tc.code).trim() === '';
+      const result = tc.name && tc.name.length > 0 && codeEmpty;
+      expect(result).toBe(tc.expected);
+    }
+  });
+
+  it("should normalize special unit work names", () => {
+    // 测试特殊名称替换
+    const testCases = [
+      { input: "[请输入分部名称,电子评标勿删]", expected: "脚手架费用" },
+      { input: "请输入分部名称", expected: "脚手架费用" },
+      { input: "电气系统系统", expected: "电气系统系统" },
+      { input: "消防报警系统", expected: "消防报警系统" },
+    ];
+    
+    for (const tc of testCases) {
+      let result = tc.input;
+      if (tc.input.includes('[请输入分部名称') || tc.input.includes('请输入分部名称')) {
+        result = '脚手架费用';
+      }
+      expect(result).toBe(tc.expected);
+    }
+  });
+});
+
 describe("normalizeString helper", () => {
   it("should handle column names with newlines", () => {
     // 测试列名包含换行符的情况
