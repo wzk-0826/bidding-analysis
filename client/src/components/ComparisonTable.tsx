@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, Fragment } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -385,9 +385,8 @@ export function ComparisonTable({ data, categoryFilter, onCategoryChange }: Comp
                   const projectPrices = Object.values(project.bidderPrices);
 
                   return (
-                    <>
+                    <Fragment key={projectKey}>
                       <TableRow
-                        key={projectKey}
                         className="cursor-pointer hover:bg-muted/50"
                         onClick={() => toggleProject(projectKey)}
                       >
@@ -470,7 +469,7 @@ export function ComparisonTable({ data, categoryFilter, onCategoryChange }: Comp
                           threshold={30}
                         />
                       )}
-                    </>
+                    </Fragment>
                   );
                 })}
               </TableBody>
