@@ -1,3 +1,4 @@
+import { memo, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   PieChart,
@@ -37,14 +38,16 @@ interface ProjectRatioPieChartProps {
   minRatio?: number;
 }
 
-export function ProjectRatioPieChart({ data, title, minRatio = 1 }: ProjectRatioPieChartProps) {
+export const ProjectRatioPieChart = memo(function ProjectRatioPieChart({ data, title, minRatio = 1 }: ProjectRatioPieChartProps) {
   // 过滤小于阈值的数据，合并为"其他"
-  const filteredData = data.filter(d => d.ratio >= minRatio);
-  const otherTotal = data.filter(d => d.ratio < minRatio).reduce((sum, d) => sum + d.value, 0);
-  
-  const chartData = otherTotal > 0
-    ? [...filteredData, { name: '其他', value: otherTotal, ratio: 100 - filteredData.reduce((s, d) => s + d.ratio, 0) }]
-    : filteredData;
+  const chartData = useMemo(() => {
+    const filteredData = data.filter(d => d.ratio >= minRatio);
+    const otherTotal = data.filter(d => d.ratio < minRatio).reduce((sum, d) => sum + d.value, 0);
+    
+    return otherTotal > 0
+      ? [...filteredData, { name: '其他', value: otherTotal, ratio: 100 - filteredData.reduce((s, d) => s + d.ratio, 0) }]
+      : filteredData;
+  }, [data, minRatio]);
 
   const formatValue = (value: number) => {
     return value.toLocaleString('zh-CN', {
@@ -139,7 +142,7 @@ export function ProjectRatioPieChart({ data, title, minRatio = 1 }: ProjectRatio
       </CardContent>
     </Card>
   );
-}
+});
 
 interface BidderComparisonBarChartProps {
   data: {
@@ -151,14 +154,14 @@ interface BidderComparisonBarChartProps {
   title: string;
 }
 
-export function BidderComparisonBarChart({ data, title }: BidderComparisonBarChartProps) {
-  const chartData = data.map(d => ({
+export const BidderComparisonBarChart = memo(function BidderComparisonBarChart({ data, title }: BidderComparisonBarChartProps) {
+  const chartData = useMemo(() => data.map(d => ({
     name: d.name.length > 8 ? d.name.slice(0, 8) + '...' : d.name,
     fullName: d.name,
     总报价: d.totalPrice / 100,
     土建工程: d.civilTotal / 100,
     安装工程: d.installTotal / 100,
-  }));
+  })), [data]);
 
   const formatValue = (value: number) => {
     if (value >= 10000) {
@@ -218,7 +221,7 @@ export function BidderComparisonBarChart({ data, title }: BidderComparisonBarCha
       </CardContent>
     </Card>
   );
-}
+});
 
 interface AbnormalPriceAlertProps {
   data: {

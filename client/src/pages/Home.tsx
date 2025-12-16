@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { getLoginUrl } from '@/const';
 import { Button } from '@/components/ui/button';
@@ -30,13 +30,18 @@ export default function Home() {
   const [viewingBidderId, setViewingBidderId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState('upload');
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'civil' | 'install'>('all');
+  const [abnormalThreshold, setAbnormalThreshold] = useState(30);
 
   const utils = trpc.useUtils();
 
   // 获取投标单位列表
   const { data: bidders = [], isLoading: biddersLoading } = trpc.bidder.list.useQuery(
     undefined,
-    { enabled: isAuthenticated }
+    { 
+      enabled: isAuthenticated,
+      staleTime: 30000, // 30秒内不重新获取
+      gcTime: 60000, // 60秒后清除缓存
+    }
   );
 
   // 上传文件
@@ -61,16 +66,36 @@ export default function Home() {
     },
   });
 
+  // 稳定的查询参数
+  const comparisonQueryParams = useMemo(() => ({
+    bidderIds: selectedBidderIds,
+    category: categoryFilter === 'all' ? undefined : categoryFilter
+  }), [selectedBidderIds, categoryFilter]);
+
   // 获取对比数据
   const { data: comparisonData } = trpc.analysis.getComparisonTable.useQuery(
-    { bidderIds: selectedBidderIds, category: categoryFilter === 'all' ? undefined : categoryFilter },
-    { enabled: selectedBidderIds.length >= 2 }
+    comparisonQueryParams,
+    { 
+      enabled: selectedBidderIds.length >= 2,
+      staleTime: 30000,
+      gcTime: 60000,
+    }
   );
 
-  // 获取异常报价
+  // 稳定的异常报价查询参数
+  const abnormalQueryParams = useMemo(() => ({
+    bidderIds: selectedBidderIds,
+    threshold: 5
+  }), [selectedBidderIds]);
+
+  // 获取异常报价 - 使用较低阈值获取更多数据，前端根据用户设置的阈值过滤
   const { data: abnormalPrices = [] } = trpc.analysis.getAbnormalPrices.useQuery(
-    { bidderIds: selectedBidderIds, threshold: 30 },
-    { enabled: selectedBidderIds.length >= 2 }
+    abnormalQueryParams,
+    { 
+      enabled: selectedBidderIds.length >= 2,
+      staleTime: 30000,
+      gcTime: 60000,
+    }
   );
 
   const handleUpload = useCallback(async (files: { fileName: string; bidderName: string; fileBase64: string }[]) => {
@@ -341,6 +366,8 @@ export default function Home() {
                   <AbnormalPriceList
                     data={abnormalPrices}
                     bidders={comparisonData?.bidders.map((b: { id: number; name: string }) => ({ id: b.id, name: b.name })) || []}
+                    threshold={abnormalThreshold}
+                    onThresholdChange={setAbnormalThreshold}
                   />
                 </div>
 

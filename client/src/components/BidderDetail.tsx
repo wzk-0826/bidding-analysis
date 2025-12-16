@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowLeft, Building2, FileSpreadsheet, AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import { ArrowLeft, Building2, FileSpreadsheet, AlertTriangle, ChevronDown, ChevronRight, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -36,7 +36,11 @@ function formatPrice(price: number | null | undefined): string {
 
 export function BidderDetail({ bidderId, onBack }: BidderDetailProps) {
   const [selectedWorkId, setSelectedWorkId] = useState<number | null>(null);
+  const [selectedWorkName, setSelectedWorkName] = useState<string>('');
   const [expandedProjects, setExpandedProjects] = useState<Set<number>>(new Set());
+  const [chartPosition, setChartPosition] = useState<{ top: number } | null>(null);
+  const chartRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const { data: bidder, isLoading } = trpc.bidder.getById.useQuery({ id: bidderId });
   const { data: ratios } = trpc.analysis.getProjectRatios.useQuery(
@@ -54,6 +58,28 @@ export function BidderDetail({ bidderId, onBack }: BidderDetailProps) {
       }
       return next;
     });
+  };
+
+  const handleShowRatio = (workId: number, workName: string, event: React.MouseEvent) => {
+    event.stopPropagation();
+    const button = event.currentTarget as HTMLElement;
+    const buttonRect = button.getBoundingClientRect();
+    const containerRect = containerRef.current?.getBoundingClientRect();
+    
+    if (containerRect) {
+      // 计算相对于容器的位置
+      const relativeTop = buttonRect.top - containerRect.top + containerRef.current!.scrollTop;
+      setChartPosition({ top: relativeTop - 50 }); // 稍微向上偏移
+    }
+    
+    setSelectedWorkId(workId);
+    setSelectedWorkName(workName);
+  };
+
+  const closeChart = () => {
+    setSelectedWorkId(null);
+    setSelectedWorkName('');
+    setChartPosition(null);
   };
 
   if (isLoading || !bidder) {
@@ -109,7 +135,7 @@ export function BidderDetail({ bidderId, onBack }: BidderDetailProps) {
                     </TableHeader>
                     <TableBody>
                       {projectWorks.map(work => (
-                        <TableRow key={work.id}>
+                        <TableRow key={work.id} className={selectedWorkId === work.id ? 'bg-primary/5' : ''}>
                           <TableCell className="font-medium">{work.name}</TableCell>
                           <TableCell className="text-right text-muted-foreground">
                             {formatPrice(work.originalTotal)}
@@ -119,12 +145,9 @@ export function BidderDetail({ bidderId, onBack }: BidderDetailProps) {
                           </TableCell>
                           <TableCell className="text-right">
                             <Button
-                              variant="ghost"
+                              variant={selectedWorkId === work.id ? "default" : "ghost"}
                               size="sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedWorkId(work.id);
-                              }}
+                              onClick={(e) => handleShowRatio(work.id, work.name, e)}
                             >
                               查看占比
                             </Button>
@@ -143,7 +166,7 @@ export function BidderDetail({ bidderId, onBack }: BidderDetailProps) {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" ref={containerRef}>
       {/* 返回按钮和标题 */}
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" onClick={onBack}>
@@ -211,41 +234,47 @@ export function BidderDetail({ bidderId, onBack }: BidderDetailProps) {
         </Card>
       )}
 
-      {/* 工程详情和占比分析 */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          <Tabs defaultValue="civil">
-            <TabsList className="mb-4">
-              <TabsTrigger value="civil">土建工程 ({civilProjects.length})</TabsTrigger>
-              <TabsTrigger value="install">安装工程 ({installProjects.length})</TabsTrigger>
-            </TabsList>
-            <TabsContent value="civil">
-              {renderProjectList(civilProjects, bidder.works)}
-            </TabsContent>
-            <TabsContent value="install">
-              {renderProjectList(installProjects, bidder.works)}
-            </TabsContent>
-          </Tabs>
-        </div>
+      {/* 工程详情 - 相对定位容器 */}
+      <div className="relative">
+        <Tabs defaultValue="civil">
+          <TabsList className="mb-4">
+            <TabsTrigger value="civil">土建工程 ({civilProjects.length})</TabsTrigger>
+            <TabsTrigger value="install">安装工程 ({installProjects.length})</TabsTrigger>
+          </TabsList>
+          <TabsContent value="civil">
+            {renderProjectList(civilProjects, bidder.works)}
+          </TabsContent>
+          <TabsContent value="install">
+            {renderProjectList(installProjects, bidder.works)}
+          </TabsContent>
+        </Tabs>
 
-        {/* 占比分析 */}
-        <div>
-          {selectedWorkId && ratios ? (
-            <ProjectRatioPieChart
-              data={ratios}
-              title={`项目占比分析`}
-              minRatio={1}
-            />
-          ) : (
-            <Card>
-              <CardContent className="p-8 text-center">
-                <p className="text-muted-foreground">
-                  点击单元工程的"查看占比"按钮，查看项目占比分析
-                </p>
+        {/* 就近跟随的饼图 - 浮动显示 */}
+        {selectedWorkId && ratios && chartPosition && (
+          <div
+            ref={chartRef}
+            className="absolute right-0 z-20 w-96 animate-in fade-in slide-in-from-right-4 duration-200"
+            style={{ top: `${Math.max(0, chartPosition.top)}px` }}
+          >
+            <Card className="shadow-lg border-primary/20">
+              <CardHeader className="pb-2 flex flex-row items-center justify-between">
+                <CardTitle className="text-sm font-medium">
+                  {selectedWorkName} - 项目占比
+                </CardTitle>
+                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={closeChart}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <ProjectRatioPieChart
+                  data={ratios}
+                  title=""
+                  minRatio={1}
+                />
               </CardContent>
             </Card>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
