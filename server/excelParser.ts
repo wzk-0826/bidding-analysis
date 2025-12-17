@@ -182,12 +182,12 @@ function extractProjectNameFromContent(data: any[][]): string | null {
       if (cell === null || cell === undefined) continue;
       const cellStr = String(cell);
       
-      // 匹配多种格式
+      // 匹配多种格式（按优先级排序）
+      // 优先匹配"单位工程及专业工程名称"，避免误匹配"工程名称"（项目名称）
       const patterns = [
         /单位工程及专业工程名称[:：]?\s*(.+)/,
         /单位（专业）工程名称[:：]?\s*(.+)/,
         /单位\(专业\)工程名称[:：]?\s*(.+)/,
-        /工程名称[:：]?\s*(.+)/,
       ];
       
       for (const pattern of patterns) {
@@ -202,7 +202,14 @@ function extractProjectNameFromContent(data: any[][]): string | null {
           if (parts.length > 1) {
             name = parts[parts.length - 1].trim();
           }
-          if (name.length > 0 && name.length < 50) {
+          // 过滤掉明显是项目名称而不是单位工程名称的内容
+          // 项目名称通常很长，包含地块编号、项目全称等
+          const isProjectName = name.length > 30 || 
+                                name.includes('地块') || 
+                                name.includes('号地') ||
+                                name.includes('项目');
+          
+          if (name.length > 0 && name.length < 50 && !isProjectName) {
             return name;
           }
         }
